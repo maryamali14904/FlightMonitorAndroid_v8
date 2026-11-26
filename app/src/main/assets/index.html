@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Flight Monitor</title>
+<style>
+:root{--bg:#03060b;--panel:rgba(12,20,32,.92);--edge:rgba(90,150,200,.25);--txt:#eaf4ff;--mut:#9fb4d2;--a1:#35e0ff;--a2:#ffb020;--ok:#3dffb0;--bad:#ff4d6d;--vio:#b38bff;--topbg:#03060bf5;--tabbg:#03060bee;--sheetbg:#0a1322;--field:#070e1a;--bgfx:none;--bgsz:auto;--ui:sans-serif;--num:monospace;--r:16px;--fs-s:13px;--fs-m:17px;--fs-l:24px;--fs-xl:56px;--ticon:none;--tlayout:row;--brk:1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:var(--ui);font-size:var(--fs-m);overflow:hidden;user-select:none}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background-image:var(--bgfx);background-size:var(--bgsz)}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 12px) 18px 12px;background:linear-gradient(var(--topbg),transparent)}
+.tag{font:700 var(--fs-s) var(--num);letter-spacing:2px;color:var(--a2)}
+.title{font-size:calc(var(--fs-m) + 6px);font-weight:700;display:flex;align-items:center;margin-top:2px}
+.sub{font-size:var(--fs-s);color:var(--mut);margin-top:3px;font-family:var(--num)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ok);margin-left:8px;box-shadow:0 0 10px var(--ok);flex:none}
+.dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.icon{width:46px;height:46px;border-radius:14px;border:1px solid var(--edge);background:var(--panel);color:var(--a2);font-size:22px}
+main{position:fixed;top:0;bottom:0;left:0;right:0;overflow-y:auto;padding:96px 14px calc(108px + env(safe-area-inset-bottom))}
+.page{display:none;flex-direction:column;gap:12px}.page.on{display:flex}
+.card{position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);padding:16px;box-shadow:0 12px 32px #0007}
+.card:before{content:"";position:absolute;top:-1px;right:-1px;width:24px;height:24px;border-top:2px solid var(--a2);border-right:2px solid var(--a2);border-radius:0 var(--r) 0 0;opacity:var(--brk)}
+.card h3{margin:0 0 12px;font:700 var(--fs-s) var(--num);letter-spacing:1.5px;color:var(--mut)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile small{display:block;color:var(--mut);font-size:var(--fs-s)}
+.tile b{display:block;margin-top:8px;font:700 var(--fs-m) var(--num);color:var(--a1)}
+.big{font:700 var(--fs-xl) var(--num);letter-spacing:-1px;color:var(--a1);direction:ltr;text-align:left;line-height:1.1}
+.big small{font-size:var(--fs-s);color:var(--mut);font-weight:600;margin-right:6px}
+.kmh{font:700 var(--fs-l) var(--num);color:var(--a2);direction:ltr;text-align:left;margin-top:8px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px}
+.cell{min-width:0;background:var(--field);border:1px solid var(--edge);border-radius:calc(var(--r) - 4px);padding:12px}
+.lbl{font:700 var(--fs-s) var(--num);color:var(--mut)}
+.val{font:700 var(--fs-l) var(--num);color:var(--a1);direction:ltr;text-align:left;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.val small{font-size:var(--fs-s);color:var(--mut);font-weight:600;margin-left:4px}
+.readout{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.readout .val{font-size:calc(var(--fs-m) + 2px);margin-top:4px}
+.pair{display:grid;grid-template-columns:1fr 1.3fr;gap:12px;align-items:center}
+.pair canvas{height:200px;width:100%}
+canvas{display:block;width:100%;border-radius:calc(var(--r) - 6px);cursor:zoom-in}
+canvas.zoomed{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,94vh)!important;height:min(94vw,94vh)!important;z-index:60;cursor:zoom-out;box-shadow:0 0 0 2px var(--a2),0 20px 60px #000d;border-radius:calc(var(--r) - 6px)}
+canvas.zoomed.wide{width:94vw!important;height:min(62vh,94vw)!important}
+canvas.zoomed#horizon{border-radius:50%}
+#zoomBack{position:fixed;inset:0;z-index:59;background:#000e;display:none}
+#zoomBack.on{display:block}
+.muted{color:var(--mut);font-size:calc(var(--fs-s) + 1px);margin-top:10px;line-height:1.8}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.bar{height:8px;background:var(--field);border-radius:6px;position:relative;margin:6px 0 14px}
+.bar i{position:absolute;top:0;bottom:0;background:var(--vio);border-radius:6px}
+.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--tabbg);border-top:1px solid var(--edge)}
+.tabs button{display:flex;flex-direction:var(--tlayout);align-items:center;justify-content:center;gap:4px;background:none;border:1px solid transparent;color:var(--mut);font:700 var(--fs-s) var(--num);padding:10px 0;border-radius:calc(var(--r) - 6px)}
+.ti{display:var(--ticon);font-style:normal;font-size:calc(var(--fs-m) + 3px);line-height:1}
+.tabs button.on{color:var(--a2);border-color:var(--a2);background:transparent}
+table{width:100%;border-collapse:collapse;font:calc(var(--fs-s) + 1px) var(--num);direction:ltr}
+th,td{padding:9px 6px;border-bottom:1px solid var(--edge);text-align:center;white-space:nowrap}
+th{color:var(--mut);font-weight:700}
+.tw{overflow:auto;max-height:320px;border-radius:12px;margin-top:10px}
+select,input{width:100%;background:var(--field);color:var(--txt);border:1px solid var(--edge);border-radius:12px;padding:12px;font:inherit;font-size:var(--fs-m);user-select:text}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btns button{flex:1;background:var(--field);border:1px solid var(--edge);color:var(--a1);padding:12px;border-radius:12px;font:700 var(--fs-s) var(--num);min-width:110px}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--edge);font-size:var(--fs-s);color:var(--mut)}
+.kv b{color:var(--a1);font:700 var(--fs-m) var(--num);direction:ltr}
+.status{display:flex;align-items:center;font:700 var(--fs-s) var(--num);margin-bottom:10px;color:var(--txt)}
+pre.live{margin:0;height:62vh;overflow:auto;background:var(--field);border:1px solid var(--edge);border-radius:14px;padding:12px;direction:ltr;text-align:left;font:calc(var(--fs-s) + 1px)/1.5 var(--num);color:var(--a1);white-space:pre;user-select:text}
+.scrim{position:fixed;inset:0;z-index:15;background:#000a;opacity:0;pointer-events:none;transition:opacity .3s}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--sheetbg);border-top:1px solid var(--edge);border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s;max-height:88vh;overflow-y:auto}
+.sheet.on{transform:none}
+.sheet h3{margin:0 0 12px;font:700 var(--fs-s) var(--num);letter-spacing:2px;color:var(--a2)}
+.themes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:20px}
+.tbtn{border:1px solid var(--edge);border-radius:14px;padding:8px 2px 7px;background:transparent;color:var(--txt);font:700 11px var(--ui)}
+.tbtn i{display:block;height:30px;border-radius:9px;margin-bottom:6px}
+.tbtn.on{border-color:var(--a2);box-shadow:0 0 0 1px var(--a2) inset}
+.tbtn[data-t=cockpit] i{background:linear-gradient(135deg,#03060b,#35e0ff 60%,#ffb020)}
+.tbtn[data-t=aurora] i{background:linear-gradient(135deg,#0b0716,#ff7ad9 55%,#8ef5ff)}
+.tbtn[data-t=daylight] i{background:linear-gradient(135deg,#ffffff,#0a84ff 60%,#ff9f0a)}
+.tbtn[data-t=titanium] i{background:linear-gradient(135deg,#0b0d11,#b8c8e6 55%,#d4b06a)}
+.tbtn[data-t=navy] i{background:linear-gradient(135deg,#061a2e,#00e0c2 60%,#ffd166)}
+/* layouts (each theme uses its own structure) */
+body[data-layout="soft"] .card{background:linear-gradient(var(--panel),var(--panel)) padding-box,linear-gradient(135deg,var(--a2),var(--a1)) border-box;border:1.5px solid transparent}
+body[data-layout="soft"] .card:before{display:none}
+body[data-layout="soft"] .tiles{grid-template-columns:repeat(2,1fr)}
+body[data-layout="soft"] .tile{text-align:center}
+body[data-layout="clean"] .card{box-shadow:none}
+body[data-layout="clean"] .card:before{display:none}
+body[data-layout="clean"] .tiles{grid-template-columns:1fr}
+body[data-layout="clean"] .tile{display:flex;justify-content:space-between;align-items:center}
+body[data-layout="clean"] .tile b{margin-top:0}
+body[data-layout="pro"] .card:before{display:none}
+body[data-layout="pro"] .card h3{border-bottom:1px solid var(--edge);padding-bottom:9px;letter-spacing:2px}
+body[data-layout="pro"] .tile{border-right:3px solid var(--a2);padding-right:8px}
+body[data-layout="nav"] .card{border-right:4px solid var(--a1)}
+body[data-layout="nav"] .card:before{display:none}
+body[data-layout="nav"] .tile b{color:var(--a2)}
+body[data-layout="nav"] .tabs button .ti{font-size:26px}
+.guide{position:fixed;inset:0;z-index:45;display:none;align-items:center;justify-content:center;padding:24px;background:#000b}
+.guide.on{display:flex}
+.gcard{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--edge);border-radius:var(--r);padding:28px 22px;text-align:center;box-shadow:0 24px 60px #000c}
+.gstep{width:68px;height:68px;margin:0 auto 14px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--a2);background:var(--bg);border:1px solid var(--edge)}
+.gcard h2{margin:0 0 10px;font-size:calc(var(--fs-m) + 4px)}
+.gcard p{margin:0 0 18px;color:var(--mut);font-size:var(--fs-s);line-height:1.9}
+.gdots{display:flex;gap:6px;justify-content:center;margin-bottom:18px}
+.gdots i{width:8px;height:8px;border-radius:50%;background:var(--edge)}
+.gdots i.on{background:var(--a2);box-shadow:0 0 8px var(--a2)}
+/* splash (always the cockpit look) */
+#splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(900px 600px at 50% 0%,#0f2a4a,#03060b 70%);transition:opacity .5s .7s}
+#splash.out{opacity:0;pointer-events:none}
+.stage{position:relative;width:100%;height:190px;overflow:hidden}
+.plane{position:absolute;top:22px;left:-70%;width:min(70%,400px);animation:enter 1.6s cubic-bezier(.2,.7,.2,1) forwards}
+.plane svg{width:100%;height:auto;display:block;filter:drop-shadow(0 12px 22px #35e0ff55);animation:bob 2.2s ease-in-out 1.6s infinite}
+.trail{position:absolute;top:110px;height:2px;width:220px;left:-90%;background:linear-gradient(90deg,transparent,#35e0ff);opacity:.75;animation:enterT 1.6s cubic-bezier(.2,.7,.2,1) forwards}
+#splash.out .plane{animation:exit 1s cubic-bezier(.6,0,.9,.4) forwards}
+#splash.out .trail{animation:exitT 1s cubic-bezier(.6,0,.9,.4) forwards}
+@keyframes enter{to{left:12%}}
+@keyframes exit{to{left:115%}}
+@keyframes enterT{to{left:calc(12% - 220px)}}
+@keyframes exitT{to{left:115%}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.brand{font:700 20px monospace;letter-spacing:8px;color:#eaf4ff;margin-top:6px}
+.brand span{color:#ffb020}
+.smsg{color:#9fb4d2;font:12px monospace;letter-spacing:1px;margin-top:10px;min-height:20px;text-align:center;padding:0 24px;line-height:1.7}
+.pbar{width:200px;height:3px;background:#0a1322;border-radius:3px;overflow:hidden;margin-top:14px}
+.pbar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,transparent,#ffb020,transparent);animation:load 1.2s linear infinite}
+@keyframes load{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.skip{display:none;margin-top:18px;background:none;border:1px solid #5a7090;color:#9fb4d2;border-radius:12px;padding:10px 16px;font:inherit}
+</style>
+</head>
+<body>
+<div id="splash">
+  <div class="stage">
+    <div class="trail"></div>
+    <div class="plane">
+      <svg viewBox="0 0 480 170" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="fz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#e3ecf8"/><stop offset="1" stop-color="#8ea6c6"/></linearGradient>
+          <linearGradient id="fw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d5e2f3"/><stop offset="1" stop-color="#5b7aa3"/></linearGradient>
+          <linearGradient id="ff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf0ff"/><stop offset="1" stop-color="#1482b8"/></linearGradient>
+          <radialGradient id="fg"><stop offset="0" stop-color="#35e0ff" stop-opacity=".9"/><stop offset="1" stop-color="#35e0ff" stop-opacity="0"/></radialGradient>
+        </defs>
+        <g transform="translate(480 0) scale(-1 1)">
+          <ellipse cx="240" cy="158" rx="190" ry="6" fill="#000" opacity=".35"/>
+          <path d="M226 108 L290 156 L270 160 L206 114 Z" fill="url(#fw)"/>
+          <path d="M338 98 L392 74 L400 86 L350 110 Z" fill="url(#fw)"/>
+          <path d="M116 86 L132 84 L132 92 L116 92 Z" fill="url(#fw)"/>
+          <ellipse cx="190" cy="126" rx="34" ry="14" fill="url(#fg)" opacity=".5"/>
+          <ellipse cx="190" cy="124" rx="26" ry="11" fill="#5b7aa3"/>
+          <ellipse cx="184" cy="124" rx="18" ry="8" fill="#14233a"/>
+          <ellipse cx="184" cy="124" rx="9" ry="4" fill="#35e0ff" opacity=".7"/>
+          <path d="M338 70 L380 8 Q384 2 392 4 L408 8 L380 72 Z" fill="url(#ff)"/>
+          <path d="M44 96 C44 74 66 66 98 66 L362 66 C400 66 424 80 434 96 C424 112 400 118 362 118 L98 118 C66 118 44 114 44 96 Z" fill="url(#fz)"/>
+          <path d="M60 90 C64 78 74 73 92 72 L98 90 Z" fill="#14233a"/>
+          <path d="M72 84 L92 80" stroke="#7cf0ff" stroke-width="2" opacity=".8"/>
+          <line x1="120" y1="86" x2="346" y2="86" stroke="#23406a" stroke-width="4" stroke-dasharray="7 9" stroke-linecap="round"/>
+          <path d="M56 104 L420 104" stroke="#35e0ff" stroke-width="3.5"/>
+          <path d="M60 110 L410 110" stroke="#ffb020" stroke-width="2"/>
+          <path d="M36 98 Q34 96 38 94 L46 94 Z" fill="#8ea6c6"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="brand">FLIGHT<span>·</span>MONITOR</div>
+  <div class="smsg" id="smsg">در حال اتصال به ESP32…</div>
+  <div class="pbar"><i></i></div>
+  <button class="skip" id="skip">ادامه بدون اتصال</button>
+</div>
+
+
+
+<div id="zoomBack"></div>
+<header class="top">
+  <div>
+    <div class="tag">AIRFRAME · ESP32 TELEMETRY</div>
+    <div class="title"><span class="dot bad" id="dot"></span>پایش پرواز</div>
+    <div class="sub" id="conn">در انتظار اتصال</div>
+  </div>
+  <button class="icon" id="gear" aria-label="تنظیمات">⚙</button>
+</header>
+
+<main>
+  <section class="page on" id="p-overview">
+    <div class="tiles">
+      <div class="card tile"><small>ساعت و تاریخ شمسی</small><b id="clock">--</b><small id="pdate" style="margin-top:6px"></small></div>
+      <div class="card tile"><small>کارت SD</small><b id="sd">--</b></div>
+      <div class="card tile"><small>شمارنده پکت</small><b id="packets">0</b></div>
+      <div class="card tile"><small>وضعیت حرکت</small><b id="motionStatus">--</b></div>
+    </div>
+    <div class="card"><h3>شدت حرکت (مستقل از جهت)</h3>
+      <div class="big" id="speed">--</div>
+      <div class="kmh" id="kmh">--</div>
+    </div>
+    <div class="card"><h3>افق مصنوعی و شتاب سه محور (g)</h3>
+      <div class="readout">
+        <div class="cell"><div class="lbl">X</div><div class="val" id="oax">--</div></div>
+        <div class="cell"><div class="lbl">Y</div><div class="val" id="oay">--</div></div>
+        <div class="cell"><div class="lbl">Z</div><div class="val" id="oaz">--</div></div>
+      </div>
+      <div class="pair"><canvas id="horizon"></canvas><canvas id="accChart"></canvas></div>
+      <div class="muted"><span style="color:#35e0ff">■ X</span> &nbsp; <span style="color:#2ee6a6">■ Y</span> &nbsp; <span style="color:#ffb020">■ Z</span> &nbsp; — روی هرکدام بزنید تا بزرگ شود</div>
+    </div>
+    <div class="card"><h3>۵ رکورد آخر — شتاب کل و سرعت</h3>
+      <div class="tw"><table><thead><tr><th>ساعت</th><th>شتاب کل (g)</th><th>سرعت (km/h)</th></tr></thead><tbody id="last5"></tbody></table></div>
+    </div>
+    <div class="card"><h3>دمای داخلی ESP32</h3><div class="big" id="temp">--</div><div class="muted">بیشینه از زمان روشن شدن: <span id="maxtemp">--</span></div></div>
+  </section>
+
+  <section class="page" id="p-sensors">
+    <div class="card"><h3>شتاب‌سنج خام</h3><div class="grid3">
+      <div class="cell"><div class="lbl">محور X</div><div class="val" id="ax">--</div></div>
+      <div class="cell"><div class="lbl">محور Y</div><div class="val" id="ay">--</div></div>
+      <div class="cell"><div class="lbl">محور Z</div><div class="val" id="az">--</div></div></div></div>
+    <div class="card"><h3>ژیروسکوپ</h3><div class="grid3">
+      <div class="cell"><div class="lbl">X</div><div class="val" id="gx">--</div></div>
+      <div class="cell"><div class="lbl">Y</div><div class="val" id="gy">--</div></div>
+      <div class="cell"><div class="lbl">Z</div><div class="val" id="gz">--</div></div></div>
+      <div id="rates" style="margin-top:12px"></div></div>
+    <div class="card"><h3>شتاب خطی (بدون گرانش)</h3><div class="grid3">
+      <div class="cell"><div class="lbl">X</div><div class="val" id="linax">--</div></div>
+      <div class="cell"><div class="lbl">Y</div><div class="val" id="linay">--</div></div>
+      <div class="cell"><div class="lbl">Z</div><div class="val" id="linaz">--</div></div></div></div>
+    <div class="card"><h3>سرعت تخمینی (انتگرال برداری)</h3><div class="grid3">
+      <div class="cell"><div class="lbl">X</div><div class="val" id="vx">--</div></div>
+      <div class="cell"><div class="lbl">Y</div><div class="val" id="vy">--</div></div>
+      <div class="cell"><div class="lbl">Z</div><div class="val" id="vz">--</div></div></div>
+      <div class="muted">این مقدار با گذشت زمان ممکن است انحراف پیدا کند.</div></div>
+    <div class="card"><h3>نمودار شتاب سه محور (g)</h3><canvas id="accChart2" style="height:220px"></canvas>
+      <div class="muted"><span style="color:#35e0ff">■ X</span> &nbsp; <span style="color:#2ee6a6">■ Y</span> &nbsp; <span style="color:#ffb020">■ Z</span> &nbsp; — ۳۰ ثانیهٔ آخر — روی نمودار بزنید تا بزرگ شود</div></div>
+  </section>
+
+  <section class="page" id="p-records">
+    <div class="card"><h3>ضبط داده روی گوشی</h3>
+      <div class="status"><span class="dot bad" id="recDot"></span><span id="recText">--</span></div>
+      <div class="kv"><span>تعداد ثبت‌ها</span><b id="stCount">0</b></div>
+      <div class="kv"><span>اولین ثبت</span><b id="stFrom">--</b></div>
+      <div class="kv"><span>آخرین ثبت</span><b id="stTo">--</b></div>
+      <div class="btns"><button id="recBtn">شروع ضبط</button><button id="clearBtn">پاک‌سازی</button></div>
+      <div class="muted">هر ثانیه یک ثبت ذخیره می‌شود. بعد از بستن برنامه هم داده‌ها باقی می‌مانند.</div>
+    </div>
+    <div class="card"><h3>نمایش داده‌های ذخیره‌شده</h3>
+      <select id="range">
+        <option value="900">۱۵ دقیقهٔ اخیر</option>
+        <option value="3600" selected>۱ ساعت اخیر</option>
+        <option value="86400">۲۴ ساعت اخیر</option>
+        <option value="all">همهٔ ثبت‌ها</option>
+      </select>
+      <div class="btns"><button id="showBtn">نمایش</button></div>
+      <canvas id="histChart" style="height:220px;margin-top:12px"></canvas>
+      <div class="muted"><span style="color:#35e0ff">■ شتاب کل (g)</span> &nbsp; <span style="color:#ffb020">■ سرعت (km/h)</span></div>
+      <div class="muted" id="histInfo">--</div>
+      <div class="tw"><table><thead><tr><th>تاریخ</th><th>ساعت</th><th>شتاب کل</th><th>ax</th><th>ay</th><th>az</th><th>km/h</th></tr></thead>
+        <tbody id="savedRows"><tr><td colspan="7">برای نمایش، دکمه را بزنید</td></tr></tbody></table></div>
+    </div>
+    <div class="card"><h3>۵۰ نمونهٔ اخیر ESP32</h3>
+      <div class="tw"><table><thead><tr><th>ردیف</th><th>زمان</th><th>Ax</th><th>Ay</th><th>Az</th><th>شدت</th><th>دما</th><th>سکون</th></tr></thead><tbody id="recent"><tr><td colspan="8">در انتظار داده…</td></tr></tbody></table></div></div>
+    <div class="card"><h3>رکوردهای بیشینه و کمینه</h3>
+      <select id="metric"></select>
+      <div class="btns"><button onclick="loadExtremes('max')">۵۰ بیشینه</button><button onclick="loadExtremes('min')">۵۰ کمینه</button></div>
+      <div class="tw"><table><thead><tr><th>رتبه</th><th>زمان</th><th>مقدار</th></tr></thead><tbody id="ext"></tbody></table></div></div>
+  </section>
+
+  <section class="page" id="p-log">
+    <div class="card"><h3>خروجی زنده (همان متن PuTTY)</h3><pre class="live" id="live"></pre></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button class="on" data-p="overview"><i class="ti">◉</i><span>نمای کلی</span></button>
+  <button data-p="sensors"><i class="ti">≋</i><span>سنسورها</span></button>
+  <button data-p="records"><i class="ti">▦</i><span>رکوردها</span></button>
+  <button data-p="log"><i class="ti">▤</i><span>خروجی</span></button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet">
+  <h3>تم و چیدمان</h3>
+  <div class="themes">
+    <button class="tbtn" data-t="cockpit"><i></i>کاکپیت</button>
+    <button class="tbtn" data-t="aurora"><i></i>شفق</button>
+    <button class="tbtn" data-t="daylight"><i></i>روز</button>
+    <button class="tbtn" data-t="titanium"><i></i>تیتانیوم</button>
+    <button class="tbtn" data-t="navy"><i></i>ناوبری</button>
+  </div>
+  <h3>اتصال به ESP32</h3>
+  <input id="base" dir="ltr" placeholder="http://192.168.4.1">
+  <div class="btns"><button id="saveBase">ذخیره</button><button id="closeSheet">بستن</button></div>
+  <div class="btns"><button id="openGuide">نمایش راهنمای سریع</button></div>
+  <div class="muted">گوشی باید به شبکهٔ <b>SALAVAT</b> متصل باشد. اگر گوشی پیام «بدون اینترنت» داد، اتصال را نگه دارید؛ برنامه خودش به این شبکه وصل می‌شود.</div>
+</div>
+
+<div class="guide" id="guide">
+  <div class="gcard">
+    <div class="gstep" id="gIcon"></div>
+    <h2 id="gTitle"></h2>
+    <p id="gText"></p>
+    <div class="gdots" id="gDots"></div>
+    <div class="btns"><button id="gSkip">رد کردن</button><button id="gNext">بعدی</button></div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(v,n=3)=>Number(v).toFixed(n);
+let BASE=localStorage.getItem('base')||'http://192.168.4.1';
+let anchorUs=0,anchorMs=Date.now(),lastOk=0,lastFull=0,logSeq=0,logLines=[],lastExt='max';
+let busy={d:false,l:false},splashOk=false,splashDone=false;
+const splashStart=Date.now();
+const accBuf=[],ACC_N=120;
+const METRICS=[['ax','شتاب X (g)'],['ay','شتاب Y (g)'],['az','شتاب Z (g)'],['gx','ژیروسکوپ X (°/s)'],['gy','ژیروسکوپ Y (°/s)'],['gz','ژیروسکوپ Z (°/s)'],['linax','شتاب خطی X'],['linay','شتاب خطی Y'],['linaz','شتاب خطی Z'],['vx','سرعت X'],['vy','سرعت Y'],['vz','سرعت Z'],['speed','شدت حرکت'],['temperature','دمای ESP32']];
+
+/* ---------- Persian (Jalali) date and time ---------- */
+const fDate=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+const fDateS=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'});
+const fTime=new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+function tickClock(){const n=new Date();$('clock').textContent=fTime.format(n);$('pdate').textContent=fDate.format(n);}
+function stamp(us){const d=new Date(anchorMs-(anchorUs-us)/1000);return fDateS.format(d)+' '+fTime.format(d);}
+
+/* ---------- Themes: each has its own palette, fonts, sizes and layout ---------- */
+const THEMES={
+ cockpit:{layout:'hud',vars:{'--bg':'#03060b','--panel':'rgba(12,20,32,.92)','--edge':'rgba(90,150,200,.25)','--txt':'#eaf4ff','--mut':'#9fb4d2','--a1':'#35e0ff','--a2':'#ffb020','--ok':'#3dffb0','--bad':'#ff4d6d','--vio':'#b38bff','--topbg':'#03060bf5','--tabbg':'#03060bee','--sheetbg':'#0a1322','--field':'#070e1a','--bgfx':'linear-gradient(rgba(53,224,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(53,224,255,.07) 1px,transparent 1px)','--bgsz':'34px 34px','--ui':'sans-serif','--num':'monospace','--r':'16px','--fs-s':'13px','--fs-m':'17px','--fs-l':'24px','--fs-xl':'56px','--ticon':'none','--tlayout':'row','--brk':'1'}},
+ aurora:{layout:'soft',vars:{'--bg':'#0b0716','--panel':'rgba(34,20,60,.86)','--edge':'rgba(190,140,255,.28)','--txt':'#f6f0ff','--mut':'#bcaee0','--a1':'#8ef5ff','--a2':'#ff7ad9','--ok':'#7dffb2','--bad':'#ff6b8a','--vio':'#c08bff','--topbg':'#0b0716f5','--tabbg':'#0b0716ee','--sheetbg':'#150c26','--field':'#120a20','--bgfx':'radial-gradient(circle at 12% 0%,rgba(107,47,176,.42),transparent 45%),radial-gradient(circle at 92% 30%,rgba(15,122,138,.33),transparent 42%)','--bgsz':'auto','--ui':'serif','--num':'serif','--r':'28px','--fs-s':'14px','--fs-m':'19px','--fs-l':'26px','--fs-xl':'60px','--ticon':'block','--tlayout':'column','--brk':'0'}},
+ daylight:{layout:'clean',vars:{'--bg':'#f2f5fa','--panel':'#ffffff','--edge':'rgba(20,60,110,.14)','--txt':'#0d1b2e','--mut':'#5b6b82','--a1':'#0a5cc2','--a2':'#0a84ff','--ok':'#0a9e5c','--bad':'#d7263d','--vio':'#6d4aff','--topbg':'#f2f5fae6','--tabbg':'#ffffffee','--sheetbg':'#ffffff','--field':'#f3f7fc','--bgfx':'none','--bgsz':'auto','--ui':'sans-serif','--num':'sans-serif','--r':'14px','--fs-s':'13px','--fs-m':'17px','--fs-l':'23px','--fs-xl':'52px','--ticon':'none','--tlayout':'row','--brk':'0'}},
+ titanium:{layout:'pro',vars:{'--bg':'#0b0d11','--panel':'#15181f','--edge':'rgba(255,255,255,.1)','--txt':'#f3f5f9','--mut':'#8c95a6','--a1':'#b8c8e6','--a2':'#d4b06a','--ok':'#63d89c','--bad':'#ff6b6b','--vio':'#a58cff','--topbg':'#0b0d11f5','--tabbg':'#10131aee','--sheetbg':'#15181f','--field':'#0e1117','--bgfx':'repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 2px,transparent 2px 16px)','--bgsz':'auto','--ui':'sans-serif','--num':'monospace','--r':'10px','--fs-s':'13px','--fs-m':'17px','--fs-l':'23px','--fs-xl':'54px','--ticon':'block','--tlayout':'column','--brk':'0'}},
+ navy:{layout:'nav',vars:{'--bg':'#061a2e','--panel':'rgba(12,40,66,.94)','--edge':'rgba(0,209,178,.24)','--txt':'#e6fffb','--mut':'#8fc3d1','--a1':'#00e0c2','--a2':'#ffd166','--ok':'#00e0c2','--bad':'#ff5c7a','--vio':'#7aa2ff','--topbg':'#061a2ef5','--tabbg':'#071f36ee','--sheetbg':'#0a2540','--field':'#082036','--bgfx':'radial-gradient(circle at 50% 120%,rgba(0,209,178,.18),transparent 60%)','--bgsz':'auto','--ui':'sans-serif','--num':'sans-serif','--r':'20px','--fs-s':'14px','--fs-m':'18px','--fs-l':'25px','--fs-xl':'56px','--ticon':'block','--tlayout':'column','--brk':'1'}}
+};
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function applyTheme(t){
+  if(!THEMES[t])t='cockpit';
+  const th=THEMES[t],r=document.documentElement;
+  Object.entries(th.vars).forEach(([k,v])=>r.style.setProperty(k,v));
+  document.body.dataset.layout=th.layout;
+  localStorage.setItem('theme',t);
+  document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  drawAcc('accChart');drawAcc('accChart2');drawHist(histRows());
+}
+document.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>applyTheme(b.dataset.t));
+
+/* ---------- Local storage on the phone ---------- */
+const LOG_KEY='fm_log',MAX_ROWS=12000;
+let recOn=localStorage.getItem('rec')!=='0';
+let rows=[];try{rows=JSON.parse(localStorage.getItem(LOG_KEY)||'[]');}catch(e){rows=[];}
+let live5=[],rowsDirty=false,lastRowMs=0;
+function histRows(){const v=$('range')?$('range').value:'3600';const span=v==='all'?Infinity:+v*1000;const now=Date.now();return span===Infinity?rows:rows.filter(r=>now-r[0]<=span);}
+function pushRow(d){
+  const now=Date.now();if(now-lastRowMs<1000)return;lastRowMs=now;
+  const row=[now,+d.ax,+d.ay,+d.az,+d.gx,+d.gy,+d.gz,+d.speed,+d.temperature];
+  live5.push(row);if(live5.length>5)live5.shift();render5();
+  if(recOn){
+    rows.push(row);if(rows.length>MAX_ROWS)rows.splice(0,rows.length-MAX_ROWS);
+    rowsDirty=true;
+  }
+}
+function persist(){
+  if(!rowsDirty)return;
+  try{localStorage.setItem(LOG_KEY,JSON.stringify(rows));rowsDirty=false;}
+  catch(e){try{rows=rows.slice(-4000);localStorage.setItem(LOG_KEY,JSON.stringify(rows));rowsDirty=false;}catch(e2){}}
+}
+setInterval(persist,5000);
+window.addEventListener('pagehide',persist);
+function render5(){
+  const t=live5.slice().reverse();
+  $('last5').innerHTML=t.length?t.map(r=>{const a=Math.hypot(r[1],r[2],r[3]);return `<tr><td>${fTime.format(new Date(r[0]))}</td><td>${fmt(a,2)}</td><td>${fmt(r[7]*3.6,1)}</td></tr>`;}).join(''):'<tr><td colspan="3">منتظر داده…</td></tr>';
+}
+function renderStore(){
+  const f=rows.length?rows[0][0]:0,l=rows.length?rows[rows.length-1][0]:0;
+  $('stCount').textContent=rows.length.toLocaleString('fa-IR');
+  $('stFrom').textContent=f?fDateS.format(new Date(f))+' '+fTime.format(new Date(f)):'--';
+  $('stTo').textContent=l?fDateS.format(new Date(l))+' '+fTime.format(new Date(l)):'--';
+  $('recText').textContent=recOn?'در حال ضبط — هر ثانیه ذخیره می‌شود':'ضبط متوقف است';
+  $('recDot').className='dot'+(recOn?'':' bad');
+  $('recBtn').textContent=recOn?'توقف ضبط':'شروع ضبط';
+}
+$('recBtn').onclick=()=>{recOn=!recOn;localStorage.setItem('rec',recOn?'1':'0');if(recOn)rowsDirty=true;persist();renderStore();};
+let clearArmed=false;
+$('clearBtn').onclick=()=>{
+  if(!clearArmed){clearArmed=true;$('clearBtn').textContent='مطمئنید؟ دوباره بزنید';setTimeout(()=>{clearArmed=false;$('clearBtn').textContent='پاک‌سازی';},4000);return;}
+  clearArmed=false;rows=[];rowsDirty=false;localStorage.removeItem(LOG_KEY);
+  $('clearBtn').textContent='پاک‌سازی';showSaved();renderStore();
+};
+function drawHist(list){
+  const c=$('histChart');if(!c)return;const {x,W,H}=ctx(c);x.clearRect(0,0,W,H);
+  if(list.length<2){x.fillStyle=cssVar('--mut');x.font='13px sans-serif';x.textAlign='start';x.fillText('داده‌ای برای نمایش در این بازه نیست',10,22);return;}
+  const n=Math.min(list.length,400),step=list.length/n;
+  const pts=[];for(let i=0;i<n;i++)pts.push(list[Math.floor(i*step)]);
+  const A=pts.map(r=>Math.hypot(r[1],r[2],r[3])),S=pts.map(r=>r[7]*3.6);
+  [[A,cssVar('--a1')],[S,cssVar('--a2')]].forEach(([v,col])=>{
+    let mn=Math.min(...v),mx=Math.max(...v);if(mx-mn<0.05){mx=mn+0.05;}
+    const pad=(mx-mn)*0.1;mn-=pad;mx+=pad;
+    const yOf=y=>H-(y-mn)/(mx-mn)*H;
+    x.strokeStyle=col;x.lineWidth=2;x.beginPath();
+    v.forEach((y,i)=>{const px=i/(n-1)*W,py=yOf(y);i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+  });
+  x.fillStyle=cssVar('--mut');x.font='11px sans-serif';x.textAlign='start';
+  x.fillText('g: '+Math.min(...A).toFixed(2)+' – '+Math.max(...A).toFixed(2),6,13);
+  x.fillText('km/h: '+Math.min(...S).toFixed(1)+' – '+Math.max(...S).toFixed(1),6,H-6);
+}
+function showSaved(){
+  const sel=histRows();
+  drawHist(sel);
+  $('histInfo').textContent=sel.length
+    ?sel.length.toLocaleString('fa-IR')+' ثبت — از '+fDateS.format(new Date(sel[0][0]))+' '+fTime.format(new Date(sel[0][0]))+' تا '+fTime.format(new Date(sel[sel.length-1][0]))
+    :'در این بازه ثبتی وجود ندارد. ابتدا ضبط را روشن کنید.';
+  const t=sel.slice(-100).reverse();
+  $('savedRows').innerHTML=t.length?t.map(r=>{const d=new Date(r[0]);const a=Math.hypot(r[1],r[2],r[3]);
+    return `<tr><td>${fDateS.format(d)}</td><td>${fTime.format(d)}</td><td>${fmt(a,2)}</td><td>${fmt(r[1],2)}</td><td>${fmt(r[2],2)}</td><td>${fmt(r[3],2)}</td><td>${fmt(r[7]*3.6,1)}</td></tr>`;}).join('')
+    :'<tr><td colspan="7">ثبتی وجود ندارد</td></tr>';
+}
+$('showBtn').onclick=showSaved;
+$('range').onchange=showSaved;
+
+/* ---------- Connection ---------- */
+function setConn(ok,msg){$('dot').className='dot'+(ok?'':' bad');$('conn').textContent=msg;}
+function maybeHideSplash(){
+  if(splashOk&&!splashDone&&Date.now()-splashStart>=3200){splashDone=true;$('splash').classList.add('out');}
+}
+setInterval(maybeHideSplash,200);
+setTimeout(()=>{if(!splashOk){$('smsg').textContent='ESP32 پیدا نشد. گوشی را به شبکهٔ SALAVAT وصل کنید. اگر پیام بدون اینترنت آمد، اتصال را نگه دارید.';$('skip').style.display='inline-block';}},12000);
+$('skip').onclick=()=>{splashDone=true;$('splash').classList.add('out');};
+
+async function pollData(){
+  if(busy.d)return;busy.d=true;
+  try{
+    const full=Date.now()-lastFull>=1000;if(full)lastFull=Date.now();
+    const r=await fetch(BASE+'/data'+(full?'?full=1':''),{cache:'no-store'});
+    if(!r.ok)throw Error(r.status);
+    const d=await r.json();lastOk=Date.now();render(d);
+  }catch(e){if(Date.now()-lastOk>1500)setConn(false,'ارتباط با ESP32 برقرار نیست');}
+  finally{busy.d=false;}
+}
+function render(d){
+  splashOk=true;maybeHideSplash();
+  anchorUs=Number(d.timeUs);anchorMs=Date.now();
+  if(d.sensor===false)setConn(false,'سنسور خطا: '+d.sensorError);else setConn(true,'متصل — دریافت زنده');
+  $('sd').textContent=d.sd?'آماده':'خطا';$('sd').className=d.sd?'ok':'bad';
+  $('packets').textContent=Number(d.packets).toLocaleString('fa-IR');
+  $('motionStatus').textContent=d.stationary?'ساکن':'در حال حرکت';
+  $('speed').innerHTML=fmt(d.speed,2)+'<small>m/s</small>';
+  $('kmh').textContent=fmt(d.speed*3.6,1)+' km/h';
+  $('temp').innerHTML=fmt(d.temperature,1)+'<small>°C</small>';
+  $('maxtemp').textContent=fmt(d.maxTemperature,1)+' °C';
+  const U={ax:'g',ay:'g',az:'g',gx:'°/s',gy:'°/s',gz:'°/s',linax:'m/s²',linay:'m/s²',linaz:'m/s²',vx:'m/s',vy:'m/s',vz:'m/s'};
+  for(const k in U)$(k).innerHTML=fmt(d[k])+'<small>'+U[k]+'</small>';
+  ['ax','ay','az'].forEach(k=>$('o'+k).innerHTML=fmt(d[k],2)+'<small>g</small>');
+  accBuf.push([+d.ax,+d.ay,+d.az]);if(accBuf.length>ACC_N)accBuf.shift();
+  drawAcc('accChart');drawAcc('accChart2');
+  if(d.q)drawHorizon(d.q);else drawHorizonAccel(d);
+  $('rates').innerHTML=[['gx','X'],['gy','Y'],['gz','Z']].map(([k,l])=>
+    `<div class="lbl">نرخ چرخش ${l}: <b style="color:var(--vio)">${fmt(d[k],1)} °/s</b></div>
+     <div class="bar"><i style="${d[k]<0?'right:50%':'left:50%'};width:${Math.min(50,Math.abs(d[k])/250*50)}%"></i></div>`).join('');
+  if(d.recent&&d.recent.length)renderRecent(d.recent);
+  pushRow(d);
+}
+function renderRecent(rs){
+  $('recent').innerHTML=rs.map((s,i)=>`<tr><td>${i+1}</td><td>${stamp(+s.t)}</td><td>${fmt(s.v[0])}</td><td>${fmt(s.v[1])}</td><td>${fmt(s.v[2])}</td><td>${fmt(s.v[12],2)}</td><td>${fmt(s.v[13],1)}</td><td>${s.st?'بله':'خیر'}</td></tr>`).join('');
+}
+
+/* ---------- Drawing ---------- */
+function ctx(c){
+  const r=c.getBoundingClientRect(),dp=window.devicePixelRatio||1;
+  const w=Math.round(r.width*dp),h=Math.round(r.height*dp);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  const x=c.getContext('2d');x.setTransform(dp,0,0,dp,0,0);
+  return{x,W:r.width,H:r.height};
+}
+function drawAcc(id='accChart'){
+  const c=$(id);if(!c)return;const {x,W,H}=ctx(c);x.clearRect(0,0,W,H);
+  if(accBuf.length<2)return;
+  let mn=Infinity,mx=-Infinity;
+  accBuf.forEach(p=>p.forEach(v=>{mn=Math.min(mn,v);mx=Math.max(mx,v)}));
+  if(mx-mn<0.2){const m=(mx+mn)/2;mn=m-0.1;mx=m+0.1;}
+  const pad=0.1*(mx-mn);mn-=pad;mx+=pad;
+  const yOf=v=>H-(v-mn)/(mx-mn)*H;
+  const cols=[cssVar('--a1'),'#2ee6a6',cssVar('--a2')];
+  if(mn<0&&mx>0){x.strokeStyle=cssVar('--edge');x.lineWidth=1;x.beginPath();x.moveTo(0,yOf(0));x.lineTo(W,yOf(0));x.stroke();}
+  for(let k=0;k<3;k++){
+    x.strokeStyle=cols[k];x.lineWidth=2.2;x.beginPath();
+    accBuf.forEach((p,i)=>{const px=i/(ACC_N-1)*W,py=yOf(p[k]);i?x.lineTo(px,py):x.moveTo(px,py);});
+    x.stroke();
+  }
+  x.fillStyle=cssVar('--mut');x.font='12px sans-serif';x.textAlign='start';
+  x.fillText(mx.toFixed(2)+' g',6,14);x.fillText(mn.toFixed(2)+' g',6,H-6);
+}
+function drawHorizon(q){
+  const w=q[0],a=q[1],b=q[2],z=q[3];
+  const roll=Math.atan2(2*(w*a+b*z),1-2*(a*a+b*b));
+  const pitch=Math.asin(Math.max(-1,Math.min(1,2*(w*b-z*a))));
+  paintHorizon(roll,pitch);
+}
+function drawHorizonAccel(d){paintHorizon(Math.atan2(d.ay,d.az),Math.atan2(-d.ax,Math.hypot(d.ay,d.az)));}
+function paintHorizon(roll,pitch){
+  const c=$('horizon');const {x,W,H}=ctx(c);
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-8;
+  const k=R/30,off=pitch*180/Math.PI*k;
+  x.clearRect(0,0,W,H);x.save();
+  x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.clip();
+  x.translate(cx,cy);x.rotate(-roll);
+  const g1=x.createLinearGradient(0,-R,0,off);g1.addColorStop(0,'#0b3a6e');g1.addColorStop(1,'#2f74b5');
+  x.fillStyle=g1;x.fillRect(-2*R,-2*R,4*R,2*R+off);
+  const g2=x.createLinearGradient(0,off,0,R);g2.addColorStop(0,'#9a6a3a');g2.addColorStop(1,'#5a3b1d');
+  x.fillStyle=g2;x.fillRect(-2*R,off,4*R,2*R);
+  x.strokeStyle='#ffffffcc';x.lineWidth=2;x.beginPath();x.moveTo(-2*R,off);x.lineTo(2*R,off);x.stroke();
+  x.fillStyle='#ffffff';x.font='13px sans-serif';x.textAlign='center';
+  [10,20].forEach(dg=>[-1,1].forEach(sg=>{
+    const y=off-sg*dg*k;x.beginPath();x.moveTo(-R*0.22,y);x.lineTo(R*0.22,y);x.stroke();
+    x.fillText(dg,R*0.36,y+4);
+  }));
+  x.restore();
+  const acc=cssVar('--a2');
+  x.strokeStyle=acc;x.lineWidth=3.5;x.lineCap='round';x.lineJoin='round';
+  x.beginPath();x.moveTo(cx-64,cy);x.lineTo(cx-24,cy);x.lineTo(cx-14,cy+9);x.stroke();
+  x.beginPath();x.moveTo(cx+64,cy);x.lineTo(cx+24,cy);x.lineTo(cx+14,cy+9);x.stroke();
+  x.beginPath();x.arc(cx,cy,4,0,Math.PI*2);x.fillStyle=acc;x.fill();
+  x.strokeStyle=cssVar('--mut');x.lineWidth=2;x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.stroke();
+  x.fillStyle=cssVar('--txt');x.font='13px sans-serif';x.textAlign='center';
+  x.fillText('roll '+(-roll*180/Math.PI).toFixed(1)+'°   pitch '+(pitch*180/Math.PI).toFixed(1)+'°',cx,H-4);
+  x.textAlign='start';
+}
+
+/* ---------- Zoom: move the chosen canvas above everything, tap again to restore ---------- */
+const ZOOM={};
+function toggleZoom(id){
+  const c=$(id);
+  if(ZOOM[id]){
+    const z=ZOOM[id];
+    c.classList.remove('zoomed','wide');
+    if(z.next&&z.next.parentNode===z.parent)z.parent.insertBefore(c,z.next);else z.parent.appendChild(c);
+    delete ZOOM[id];
+    if(!Object.keys(ZOOM).length)$('zoomBack').classList.remove('on');
+    return;
+  }
+  Object.keys(ZOOM).forEach(toggleZoom);
+  ZOOM[id]={parent:c.parentNode,next:c.nextSibling};
+  if(id!=='horizon')c.classList.add('wide');
+  c.classList.add('zoomed');
+  document.body.appendChild(c);
+  $('zoomBack').classList.add('on');
+}
+['horizon','accChart','accChart2','histChart'].forEach(id=>{const c=$(id);if(c)c.onclick=()=>toggleZoom(id);});
+$('zoomBack').onclick=()=>Object.keys(ZOOM).forEach(toggleZoom);
+
+/* ---------- Log and extremes ---------- */
+async function pollLog(){
+  if(busy.l)return;busy.l=true;
+  try{
+    const r=await fetch(BASE+'/log?since='+logSeq,{cache:'no-store'});
+    if(!r.ok)throw Error(r.status);
+    const d=await r.json();
+    if(d.lines.length){
+      logLines=logLines.concat(d.lines).slice(-40);
+      const p=$('live');p.textContent=logLines.join('\n');p.scrollTop=p.scrollHeight;
+    }
+    logSeq=d.last;
+  }catch(e){}finally{busy.l=false;}
+}
+function fillMetrics(){$('metric').innerHTML=METRICS.map(m=>`<option value="${m[0]}">${m[1]}</option>`).join('');}
+async function loadExtremes(kind){
+  if(kind)lastExt=kind;
+  try{
+    const r=await fetch(BASE+'/history?metric='+$('metric').value+'&kind='+lastExt,{cache:'no-store'});
+    const d=await r.json();
+    $('ext').innerHTML=d.records.length
+      ?d.records.map((x,i)=>`<tr><td>${i+1}</td><td>${stamp(+x.t)}</td><td>${fmt(x.v,4)}</td></tr>`).join('')
+      :'<tr><td colspan="3">هنوز رکوردی ثبت نشده است</td></tr>';
+  }catch(e){}
+}
+
+/* ---------- Tabs, settings, guide ---------- */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  Object.keys(ZOOM).forEach(toggleZoom);
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p));
+  if(b.dataset.p==='records'){loadExtremes();renderStore();showSaved();}
+});
+function openSheet(){$('base').value=BASE;$('sheet').classList.add('on');$('scrim').classList.add('on');}
+function closeSheet(){$('sheet').classList.remove('on');$('scrim').classList.remove('on');}
+$('gear').onclick=openSheet;$('scrim').onclick=closeSheet;$('closeSheet').onclick=closeSheet;
+$('saveBase').onclick=()=>{
+  BASE=$('base').value.trim().replace(/\/$/,'')||'http://192.168.4.1';
+  localStorage.setItem('base',BASE);lastOk=0;closeSheet();
+};
+const GUIDE=[
+ {i:'✈',t:'به پایش پرواز خوش آمدید',x:'داده‌های ESP32 را زنده نشان می‌دهد. ابتدا گوشی را به شبکهٔ SALAVAT وصل کنید.'},
+ {i:'◉',t:'نمای کلی',x:'شدت حرکت به m/s و km/h، افق مصنوعی و شتاب سه محور. روی افق یا نمودار بزنید تا بزرگ شود.'},
+ {i:'≋',t:'سنسورها',x:'مقادیر خام شتاب و ژیروسکوپ، شتاب خطی، سرعت تخمینی و نمودار شتاب سه محور.'},
+ {i:'▦',t:'رکوردها',x:'ضبط را روشن کنید تا داده‌ها روی گوشی ذخیره شوند. با بخش نمایش، بازهٔ زمانی را انتخاب و داده‌ها را ببینید.'},
+ {i:'▤',t:'خروجی',x:'همان متنی که در PuTTY می‌بینید، به‌صورت زنده در این صفحه نمایش داده می‌شود.'},
+ {i:'⚙',t:'تنظیمات',x:'پنج تم با چیدمان و فونت متفاوت، آدرس ESP32 و دوباره دیدن این راهنما.'}
+];
+let gi=0;
+function renderGuide(){
+  const s=GUIDE[gi];
+  $('gIcon').textContent=s.i;$('gTitle').textContent=s.t;$('gText').textContent=s.x;
+  $('gDots').innerHTML=GUIDE.map((_,k)=>`<i class="${k===gi?'on':''}"></i>`).join('');
+  $('gNext').textContent=gi===GUIDE.length-1?'شروع':'بعدی';
+}
+function openGuide(){gi=0;renderGuide();$('guide').classList.add('on');}
+function closeGuide(){$('guide').classList.remove('on');localStorage.setItem('guideSeen','1');}
+$('gNext').onclick=()=>{if(gi<GUIDE.length-1){gi++;renderGuide();}else closeGuide();};
+$('gSkip').onclick=closeGuide;
+$('openGuide').onclick=()=>{closeSheet();openGuide();};
+if(!localStorage.getItem('guideSeen'))setTimeout(openGuide,2900);
+
+/* ---------- Start ---------- */
+applyTheme(localStorage.getItem('theme')||'cockpit');
+fillMetrics();
+$('metric').onchange=()=>loadExtremes();
+tickClock();render5();renderStore();showSaved();
+setConn(false,'در انتظار اتصال');
+pollData();pollLog();loadExtremes('max');
+setInterval(pollData,250);
+setInterval(pollLog,250);
+setInterval(()=>loadExtremes(),5000);
+setInterval(tickClock,1000);
+</script>
+</body>
+</html>
